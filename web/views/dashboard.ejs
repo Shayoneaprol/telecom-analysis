@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>电信用户行为分析系统 - 仪表盘</title>
+    <script src="/chart.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; background: #f0f2f5; min-height: 100vh; }
+
+        header {
+            background: linear-gradient(135deg, #1a73e8 0%, #0d47a1 100%);
+            color: white;
+            padding: 16px 32px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        .header-left { display: flex; align-items: center; gap: 12px; }
+        .header-left svg { width: 28px; height: 28px; }
+        h1 { font-size: 20px; font-weight: 600; letter-spacing: 0.5px; }
+
+        .user-info { display: flex; align-items: center; gap: 16px; }
+        .username { font-size: 14px; opacity: 0.9; }
+        .logout-btn {
+            background: rgba(255,255,255,0.15);
+            border: 1px solid rgba(255,255,255,0.3);
+            color: white;
+            padding: 8px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.2s;
+        }
+        .logout-btn:hover { background: rgba(255,255,255,0.25); }
+
+        .stats-bar {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 20px;
+            padding: 24px 32px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        .stat-card {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+        .stat-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+        }
+        .stat-icon.blue { background: #e8f0fe; color: #1a73e8; }
+        .stat-icon.green { background: #e6f4ea; color: #34a853; }
+        .stat-icon.orange { background: #fef7e0; color: #f9ab00; }
+        .stat-icon.purple { background: #f3e8fd; color: #9c27b0; }
+        .stat-info h3 { font-size: 13px; color: #666; font-weight: 500; margin-bottom: 4px; }
+        .stat-info p { font-size: 24px; font-weight: 700; color: #333; }
+
+        .dashboard {
+            padding: 0 32px 32px;
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 24px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        .chart-card {
+            background: white;
+            border-radius: 10px;
+            padding: 24px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .chart-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+        }
+        .chart-card.full-width { grid-column: span 2; }
+        .chart-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        .chart-title { font-size: 16px; font-weight: 600; color: #333; }
+        .chart-badge {
+            font-size: 12px;
+            padding: 4px 12px;
+            border-radius: 20px;
+            background: #e8f0fe;
+            color: #1a73e8;
+        }
+        .chart-wrapper { position: relative; width: 100%; height: 320px; }
+        canvas { width: 100% !important; height: 100% !important; }
+
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(255,255,255,0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            transition: opacity 0.3s;
+        }
+        .loading-overlay.hidden { opacity: 0; pointer-events: none; }
+        .spinner {
+            width: 48px;
+            height: 48px;
+            border: 4px solid #e8f0fe;
+            border-top-color: #1a73e8;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .loading-text { margin-top: 16px; color: #666; font-size: 14px; }
+
+        .error-toast {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: #d93025;
+            color: white;
+            padding: 12px 20px;
+            border-radius: 8px;
+            font-size: 14px;
+            box-shadow: 0 4px 12px rgba(217,48,37,0.3);
+            transform: translateX(120%);
+            transition: transform 0.3s;
+            z-index: 1001;
+        }
+        .error-toast.show { transform: translateX(0); }
+
+        .no-data {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 200px;
+            color: #999;
+        }
+        .no-data svg { width: 48px; height: 48px; margin-bottom: 12px; opacity: 0.5; }
+        .no-data p { font-size: 14px; }
+
+        @media (max-width: 1024px) {
+            .stats-bar { grid-template-columns: repeat(2, 1fr); }
+            .dashboard { grid-template-columns: 1fr; }
+            .chart-card.full-width { grid-column: span 1; }
+        }
+        @media (max-width: 640px) {
+            .stats-bar { grid-template-columns: 1fr; padding: 16px; }
+            .dashboard { padding: 0 16px 16px; }
+            header { padding: 12px 16px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="loading-overlay" id="loading">
+        <div class="spinner"></div>
+        <div class="loading-text">正在加载数据...</div>
+    </div>
+
+    <div class="error-toast" id="errorToast"></div>
+
+    <header>
+        <div class="header-left">
+            <svg viewBox="0 0 24 24" fill="white"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zM7 10h2v7H7zm4-3h2v10h-2zm4 6h2v4h-2z"/></svg>
+            <h1>电信用户行为分析仪表盘</h1>
+        </div>
+        <div class="user-info">
+            <span class="username" id="usernameDisplay"></span>
+            <button class="logout-btn" onclick="logout()">退出登录</button>
+        </div>
+    </header>
+
+    <div class="stats-bar" id="statsBar">
+        <div class="stat-card">
+            <div class="stat-icon blue">📊</div>
+            <div class="stat-info">
+                <h3>总请求数</h3>
+                <p id="totalUsers">--</p>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon green">📱</div>
+            <div class="stat-info">
+                <h3>渠道数量</h3>
+                <p id="channelCount">--</p>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon orange">🌍</div>
+            <div class="stat-info">
+                <h3>区域数量</h3>
+                <p id="areaCount">--</p>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon purple">📈</div>
+            <div class="stat-info">
+                <h3>数据记录</h3>
+                <p id="recordCount">--</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="dashboard">
+        <div class="chart-card">
+            <div class="chart-header">
+                <span class="chart-title">用户渠道趋势分析</span>
+                <span class="chart-badge">折线图</span>
+            </div>
+            <div class="chart-wrapper"><canvas id="lineChart"></canvas></div>
+        </div>
+        <div class="chart-card">
+            <div class="chart-header">
+                <span class="chart-title">用户请求方式对比</span>
+                <span class="chart-badge">柱状图</span>
+            </div>
+            <div class="chart-wrapper"><canvas id="barChart"></canvas></div>
+        </div>
+        <div class="chart-card full-width">
+            <div class="chart-header">
+                <span class="chart-title">用户渠道占比分布</span>
+                <span class="chart-badge">饼图</span>
+            </div>
+            <div class="chart-wrapper"><canvas id="pieChart"></canvas></div>
+        </div>
+    </div>
+
+    <script>
+        var token = localStorage.getItem('token');
+        var username = localStorage.getItem('username');
+
+        if (!token) {
+            window.location.href = '/';
+        }
+
+        if (username) {
+            document.getElementById('usernameDisplay').textContent = username;
+        }
+
+        function logout() {
+            localStorage.removeItem('token');
+            localStorage.removeItem('username');
+            window.location.href = '/';
+        }
+
+        function showError(msg) {
+            var toast = document.getElementById('errorToast');
+            toast.textContent = msg;
+            toast.classList.add('show');
+            setTimeout(function() { toast.classList.remove('show'); }, 3000);
+        }
+
+        async function fetchData(url) {
+            try {
+                var response = await fetch(url, {
+                    headers: { 'Authorization': token }
+                });
+                if (response.status === 401 || response.status === 403) {
+                    localStorage.removeItem('token');
+                    window.location.href = '/';
+                    return [];
+                }
+                if (!response.ok) {
+                    console.error('API error:', url, response.status);
+                    return [];
+                }
+                return await response.json();
+            } catch (err) {
+                console.error('Fetch error:', url, err);
+                return [];
+            }
+        }
+
+        function updateStats(areaChannelData, channelNoData) {
+            var allUsers = new Set();
+            areaChannelData.forEach(function(d) { allUsers.add(d.area_name + '_' + d.channel_name); });
+
+            var areas = new Set(areaChannelData.map(function(d) { return d.area_name; }));
+            var channels = new Set(channelNoData.map(function(d) { return d.channel_name; }));
+
+            var totalUserCount = 0;
+            channelNoData.forEach(function(d) { totalUserCount += d.user_count; });
+
+            document.getElementById('totalUsers').textContent = totalUserCount.toLocaleString();
+            document.getElementById('channelCount').textContent = channels.size;
+            document.getElementById('areaCount').textContent = areas.size;
+            document.getElementById('recordCount').textContent = areaChannelData.length;
+        }
+
+        var chartColors = [
+            { bg: 'rgba(26, 115, 232, 0.15)', border: '#1a73e8' },
+            { bg: 'rgba(52, 168, 83, 0.15)', border: '#34a853' },
+            { bg: 'rgba(249, 171, 0, 0.15)', border: '#f9ab00' },
+            { bg: 'rgba(234, 67, 53, 0.15)', border: '#ea4335' },
+            { bg: 'rgba(156, 39, 176, 0.15)', border: '#9c27b0' }
+        ];
+        var pieColors = ['#1a73e8', '#34a853', '#f9ab00', '#ea4335', '#9c27b0'];
+
+        var commonOptions = {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                    labels: {
+                        padding: 20,
+                        usePointStyle: true,
+                        pointStyleWidth: 10,
+                        font: { size: 13 }
+                    }
+                },
+                tooltip: {
+                    backgroundColor: 'rgba(0,0,0,0.8)',
+                    padding: 12,
+                    cornerRadius: 8,
+                    titleFont: { size: 14 },
+                    bodyFont: { size: 13 }
+                }
+            }
+        };
+
+        function calcStepSize(maxValue) {
+            if (maxValue <= 100) return 20;
+            if (maxValue <= 500) return 100;
+            if (maxValue <= 1000) return 200;
+            if (maxValue <= 2000) return 500;
+            if (maxValue <= 5000) return 1000;
+            if (maxValue <= 10000) return 2000;
+            if (maxValue <= 50000) return 10000;
+            return Math.ceil(maxValue / 10 / 1000) * 1000;
+        }
+
+        function calcMaxValue(maxValue) {
+            if (maxValue <= 100) return 120;
+            if (maxValue <= 500) return 600;
+            if (maxValue <= 1000) return 1200;
+            if (maxValue <= 2000) return 2500;
+            if (maxValue <= 5000) return 6000;
+            if (maxValue <= 10000) return 12000;
+            if (maxValue <= 50000) return 60000;
+            return Math.ceil(maxValue * 1.2 / 1000) * 1000;
+        }
+
+        function showNoData(canvasId) {
+            var canvas = document.getElementById(canvasId);
+            var wrapper = canvas.parentElement;
+            wrapper.innerHTML = '<div class="no-data"><svg viewBox="0 0 24 24" fill="#999"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zM7 10h2v7H7zm4-3h2v10h-2zm4 6h2v4h-2z"/></svg><p>暂无数据</p></div>';
+        }
+
+        function createCharts(areaChannelData, areaRequestTypeData, channelNoData) {
+            if (typeof Chart === 'undefined') {
+                console.error('Chart.js not loaded');
+                showError('图表库加载失败');
+                return;
+            }
+
+            updateStats(areaChannelData, channelNoData);
+
+            // Line Chart
+            if (areaChannelData.length === 0) {
+                showNoData('lineChart');
+            } else {
+                var areaNames = [...new Set(areaChannelData.map(function(d) { return d.area_name; }))];
+                var channelNames = [...new Set(areaChannelData.map(function(d) { return d.channel_name; }))];
+
+                var lineCtx = document.getElementById('lineChart').getContext('2d');
+                var lineMax = 0;
+                channelNames.forEach(function(channel) {
+                    areaNames.forEach(function(area) {
+                        var item = areaChannelData.find(function(d) { return d.area_name === area && d.channel_name === channel; });
+                        if (item && item.user_count > lineMax) lineMax = item.user_count;
+                    });
+                });
+                new Chart(lineCtx, {
+                    type: 'line',
+                    data: {
+                        labels: areaNames,
+                        datasets: channelNames.map(function(channel, index) {
+                            var color = chartColors[index % chartColors.length];
+                            return {
+                                label: channel,
+                                data: areaNames.map(function(area) {
+                                    var item = areaChannelData.find(function(d) { return d.area_name === area && d.channel_name === channel; });
+                                    return item ? item.user_count : 0;
+                                }),
+                                borderColor: color.border,
+                                backgroundColor: color.bg,
+                                fill: true,
+                                tension: 0.4,
+                                pointRadius: 5,
+                                pointHoverRadius: 7,
+                                borderWidth: 2
+                            };
+                        })
+                    },
+                    options: {
+                        ...commonOptions,
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                max: calcMaxValue(lineMax),
+                                grid: { color: 'rgba(0,0,0,0.05)' },
+                                title: {
+                                    display: true,
+                                    text: '请求次数 (次)',
+                                    font: { size: 14, weight: 'bold' },
+                                    color: '#555'
+                                },
+                                ticks: {
+                                    font: { size: 14 },
+                                    stepSize: calcStepSize(lineMax)
+                                }
+                            },
+                            x: {
+                                grid: { display: false },
+                                ticks: { font: { size: 14 } }
+                            }
+                        }
+                    }
+                });
+            }
+
+            // Bar Chart
+            if (areaRequestTypeData.length === 0) {
+                showNoData('barChart');
+            } else {
+                var barAreaNames = [...new Set(areaRequestTypeData.map(function(d) { return d.area_name; }))];
+                var requestTypes = [...new Set(areaRequestTypeData.map(function(d) { return d.requesttype_name; }))];
+
+                var barCtx = document.getElementById('barChart').getContext('2d');
+                var barMax = 0;
+                requestTypes.forEach(function(type) {
+                    barAreaNames.forEach(function(area) {
+                        var item = areaRequestTypeData.find(function(d) { return d.area_name === area && d.requesttype_name === type; });
+                        if (item && item.user_count > barMax) barMax = item.user_count;
+                    });
+                });
+                new Chart(barCtx, {
+                    type: 'bar',
+                    data: {
+                        labels: barAreaNames,
+                        datasets: requestTypes.map(function(type, index) {
+                            var color = chartColors[index % chartColors.length];
+                            return {
+                                label: type,
+                                data: barAreaNames.map(function(area) {
+                                    var item = areaRequestTypeData.find(function(d) { return d.area_name === area && d.requesttype_name === type; });
+                                    return item ? item.user_count : 0;
+                                }),
+                                backgroundColor: color.border,
+                                borderRadius: 6,
+                                barPercentage: 0.7
+                            };
+                        })
+                    },
+                    options: {
+                        ...commonOptions,
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                max: calcMaxValue(barMax),
+                                grid: { color: 'rgba(0,0,0,0.05)' },
+                                title: {
+                                    display: true,
+                                    text: '请求次数 (次)',
+                                    font: { size: 14, weight: 'bold' },
+                                    color: '#555'
+                                },
+                                ticks: {
+                                    font: { size: 14 },
+                                    stepSize: calcStepSize(barMax)
+                                }
+                            },
+                            x: {
+                                grid: { display: false },
+                                ticks: { font: { size: 14 } }
+                            }
+                        }
+                    }
+                });
+            }
+
+            // Pie Chart
+            if (channelNoData.length === 0) {
+                showNoData('pieChart');
+            } else {
+                var channelLabels = channelNoData.map(function(d) { return d.channel_name; });
+                var channelCounts = channelNoData.map(function(d) { return d.user_count; });
+
+                var pieCtx = document.getElementById('pieChart').getContext('2d');
+                new Chart(pieCtx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: channelLabels,
+                        datasets: [{
+                            data: channelCounts,
+                            backgroundColor: pieColors.slice(0, channelLabels.length),
+                            borderWidth: 3,
+                            borderColor: '#fff',
+                            hoverOffset: 10
+                        }]
+                    },
+                    options: {
+                        ...commonOptions,
+                        cutout: '55%',
+                        plugins: {
+                            ...commonOptions.plugins,
+                            legend: {
+                                ...commonOptions.plugins.legend,
+                                position: 'right'
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        async function loadDashboard() {
+            var loading = document.getElementById('loading');
+
+            try {
+                var results = await Promise.all([
+                    fetchData('/api/dashboard/area_channel'),
+                    fetchData('/api/dashboard/area_requesttype'),
+                    fetchData('/api/dashboard/channelno')
+                ]);
+
+                var areaChannelData = results[0];
+                var areaRequestTypeData = results[1];
+                var channelNoData = results[2];
+
+                console.log('Data loaded:', {
+                    area_channel: areaChannelData.length,
+                    area_requesttype: areaRequestTypeData.length,
+                    channelno: channelNoData.length
+                });
+
+                createCharts(areaChannelData, areaRequestTypeData, channelNoData);
+            } catch (err) {
+                console.error('Load error:', err);
+                showError('数据加载失败，请刷新重试');
+            } finally {
+                loading.classList.add('hidden');
+                setTimeout(function() { loading.style.display = 'none'; }, 300);
+            }
+        }
+
+        loadDashboard();
+    </script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+# Dependencies
+web/node_modules/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Logs
+*.log
+
+# Build
+spark/target/
+spark/project/
+*.class
+
+# Generated docs (keep source .md, ignore generated .docx)
+docs/*.docx
+
+# Skills
+skills-lock.json
+.agents/
